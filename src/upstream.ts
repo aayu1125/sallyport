@@ -27,11 +27,15 @@ export class StdioUpstream extends EventEmitter implements UpstreamLike {
 
   async start(timeoutMs = 15000): Promise<void> {
     const win = process.platform === "win32";
-    const child = spawn(this.cfg.command, this.cfg.args ?? [], {
+    // "node" means the same Node that runs Sallyport. This also avoids shell quoting problems on Windows.
+    const command = this.cfg.command === "node" ? process.execPath : this.cfg.command;
+    const useShell = win && command !== process.execPath;
+    const args = (this.cfg.args ?? []).map((a) => (useShell && /\s/.test(a) ? `"${a}"` : a));
+    const child = spawn(useShell && /\s/.test(command) ? `"${command}"` : command, args, {
       env: { ...process.env, ...this.cfg.env },
       cwd: this.cfg.cwd,
       stdio: ["pipe", "pipe", "pipe"],
-      shell: win && this.cfg.command !== process.execPath,
+      shell: useShell,
       windowsHide: true,
     });
     this.child = child;

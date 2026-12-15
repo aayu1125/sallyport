@@ -3,8 +3,9 @@ import { spawn } from "node:child_process";
 import { copyFileSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
-const root = resolve(new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"));
+const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const work = mkdtempSync(join(tmpdir(), "sallyport-demo-"));
 const bin = join(root, "dist/bin.js");
 const policyFile = join(work, "policy.yaml");
