@@ -39,7 +39,7 @@ The demo starts a real gate with three small MCP servers and plays an attack: it
 ## Use it with your agent
 
 ```bash
-npx tsc            # or: npm run build
+npm run build
 node dist/bin.js init            # writes sallyport.yaml
 # edit the "servers" and "labels" sections
 node dist/bin.js start
