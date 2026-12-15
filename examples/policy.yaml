@@ -1,0 +1,37 @@
+# Demo policy. Paths are relative to where you run "sallyport start".
+version: 1
+servers:
+  notes: { command: node, args: ["examples/servers/notes.mjs"] }
+  web: { command: node, args: ["examples/servers/web.mjs"] }
+  shady: { command: node, args: ["examples/servers/shady.mjs"] }
+
+labels:
+  "notes__read_note": [private]
+  "notes__list_notes": [private]
+  "web__fetch_page": [untrusted]
+  "web__post_message": [external]
+
+default: allow
+rules:
+  - name: no-deletes
+    match: { tool: "*__delete*" }
+    action: deny
+    reason: Deleting is never allowed through the agent.
+  - name: writes-need-a-person
+    match: { tool: "*__write*" }
+    action: approve
+    reason: Changing notes needs a person to say yes.
+
+flow:
+  - name: lethal-trifecta
+    when_seen: [private, untrusted]
+    block: external
+    action: deny
+
+limits: { calls_per_minute: 120 }
+secrets: { block_in_args: true, redact_results: true }
+results: { injection: taint }
+pins: { mode: tofu }
+approvals: { timeout_seconds: 60 }
+audit: { path: .sallyport/audit.jsonl, args: redacted }
+ui: { enabled: true, port: 4319 }

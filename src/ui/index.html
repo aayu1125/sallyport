@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Sallyport</title>
+<style>
+  :root { --ink:#0d1117; --panel:#151b23; --panel2:#1c242e; --line:#263140; --text:#e6edf3; --dim:#8b98a9; --teal:#3dd6c6; --red:#ff6b6b; --amber:#f5b942; --green:#5fd38d;
+    --font: "Segoe UI", system-ui, -apple-system, sans-serif; --mono: ui-monospace, "Cascadia Mono", Consolas, monospace; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--ink); color:var(--text); font:15px/1.5 var(--font); }
+  :focus-visible { outline:2px solid var(--teal); outline-offset:2px; }
+  header { display:flex; align-items:center; gap:18px; padding:14px 26px; border-bottom:1px solid var(--line); flex-wrap:wrap; }
+  .brand { display:flex; align-items:center; gap:10px; font-weight:700; font-size:18px; }
+  main { padding:22px 26px 60px; max-width:1240px; margin:0 auto; display:grid; gap:22px; }
+  h2 { font-size:15px; margin:0 0 10px; color:var(--dim); font-weight:600; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:16px; }
+  .gate { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; }
+  .leg { background:var(--panel2); border:1px solid var(--line); border-radius:10px; padding:12px 14px; }
+  .leg b { display:block; font-size:15px; } .leg span { color:var(--dim); font-size:13px; }
+  .leg.on { border-color:var(--amber); box-shadow:inset 0 0 0 1px var(--amber); }
+  .leg.locked { border-color:var(--red); box-shadow:inset 0 0 0 1px var(--red); }
+  .banner { margin-top:12px; color:var(--dim); }
+  .banner.alert { color:var(--red); font-weight:600; }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  th { text-align:left; color:var(--dim); font-weight:500; padding:6px 10px; border-bottom:1px solid var(--line); font-size:13px; }
+  td { padding:8px 10px; border-bottom:1px solid var(--line); vertical-align:top; }
+  .mono { font-family:var(--mono); font-size:13px; }
+  .chip { display:inline-block; padding:0 8px; border-radius:99px; font-size:12px; border:1px solid var(--line); color:var(--dim); margin-right:4px; }
+  .chip.allow,.chip.ok { color:var(--green); border-color:#27553b; } .chip.deny,.chip.drift,.chip.flagged { color:var(--red); border-color:#6b2f2f; }
+  .chip.approve,.chip.unreviewed,.chip.timeout,.chip.new { color:var(--amber); border-color:#6b5420; }
+  .btn { border:0; border-radius:8px; padding:7px 14px; font:inherit; font-weight:600; cursor:pointer; background:var(--teal); color:#04201d; }
+  .btn.no { background:transparent; color:var(--red); border:1px solid #6b2f2f; }
+  .btn.ghost { background:transparent; color:var(--text); border:1px solid var(--line); }
+  .approval { display:grid; gap:6px; padding:12px; border:1px solid #6b5420; border-radius:10px; background:#1d1a12; margin-bottom:10px; }
+  .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  pre { margin:0; background:var(--ink); border:1px solid var(--line); border-radius:8px; padding:8px 10px; font:12.5px/1.5 var(--mono); white-space:pre-wrap; word-break:break-word; max-height:180px; overflow:auto; }
+  .empty { color:var(--dim); padding:14px; text-align:center; border:1px dashed var(--line); border-radius:10px; }
+  .dim { color:var(--dim); }
+  @media (max-width:760px) { .gate { grid-template-columns:1fr; } }
+  @media (prefers-reduced-motion:no-preference) { .approval { animation: pulse 2s ease-in-out infinite; } @keyframes pulse { 50% { border-color:var(--amber); } } }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#1c242e"/><path d="M7 26V13a9 9 0 0 1 18 0v13" fill="none" stroke="#3dd6c6" stroke-width="2.4"/><path d="M12 26V13a4 4 0 0 1 8 0v13M16 9v17" fill="none" stroke="#3dd6c6" stroke-width="2"/></svg>
+    Sallyport
+  </div>
+  <span class="dim" id="session"></span>
+  <span id="chain" class="chip"></span>
+</header>
+<main>
+  <section class="card" aria-labelledby="h-gate">
+    <h2 id="h-gate">This session</h2>
+    <div class="gate" id="gate"></div>
+    <div class="banner" id="banner"></div>
+  </section>
+  <section aria-labelledby="h-pending"><h2 id="h-pending">Waiting for you</h2><div id="pending"></div></section>
+  <section class="card" aria-labelledby="h-calls"><h2 id="h-calls">Latest calls</h2><div id="calls"></div></section>
+  <section class="card" aria-labelledby="h-tools"><h2 id="h-tools">Tools and their pins</h2><div id="tools"></div></section>
+</main>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+function el(tag, attrs, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) { if (k === "class") n.className = v; else if (k.startsWith("on")) n.addEventListener(k.slice(2), v); else n.setAttribute(k, v); }
+  for (const k of kids) n.append(k instanceof Node ? k : document.createTextNode(String(k ?? "")));
+  return n;
+}
+const chip = (text, cls) => el("span", { class: "chip " + (cls || "") }, text);
+async function post(path, body) {
+  const r = await fetch(path, { method: "POST", headers: { "content-type": "application/json", "x-sallyport": "1" }, body: JSON.stringify(body) });
+  return r.ok;
+}
+function render(s) {
+  $("session").textContent = "Session " + s.session.id + " · " + s.session.calls + " calls";
+  const c = $("chain");
+  c.textContent = s.chain.ok ? "Audit log intact (" + s.chain.entries + " entries)" : "Audit log BROKEN at entry " + s.chain.brokenAt;
+  c.className = "chip " + (s.chain.ok ? "ok" : "deny");
+
+  const labels = new Set(s.session.labels);
+  const flows = s.policy.flow || [];
+  const needs = [...new Set(flows.flatMap((f) => f.when_seen))];
+  const legs = [["private", "Private data", "A tool returned something that should stay inside."], ["untrusted", "Untrusted content", "A tool returned text anyone could have written."]];
+  const locked = flows.filter((f) => f.when_seen.every((l) => labels.has(l)));
+  const gate = $("gate"); gate.replaceChildren();
+  for (const [key, title, sub] of legs) gate.append(el("div", { class: "leg" + (labels.has(key) ? " on" : "") }, el("b", {}, title + (labels.has(key) ? ": seen" : ": not seen")), el("span", {}, sub)));
+  gate.append(el("div", { class: "leg" + (locked.length ? " locked" : "") }, el("b", {}, locked.length ? "Outbound tools: locked" : "Outbound tools: open"), el("span", {}, locked.length ? locked.map((f) => f.name).join(", ") : "Tools that can send data out still work.")));
+  const b = $("banner");
+  b.className = "banner" + (locked.length ? " alert" : "");
+  b.textContent = locked.length ? "This session has touched private data and untrusted content. Anything that could send data out is blocked." : needs.length ? "Sallyport locks outbound tools when it sees: " + needs.join(" + ") + "." : "No flow rules are set in the policy.";
+
+  const p = $("pending"); p.replaceChildren();
+  if (!s.pending.length) p.append(el("div", { class: "empty" }, "Nothing is waiting for approval."));
+  for (const a of s.pending) {
+    p.append(el("div", { class: "approval" },
+      el("div", {}, el("b", {}, a.server + "__" + a.tool), " wants to run"),
+      el("pre", {}, a.argsPreview),
+      el("div", { class: "dim" }, a.reasons.join(" ")),
+      el("div", { class: "row" },
+        el("button", { class: "btn", onclick: () => post("/api/approvals/" + a.id, { approve: true }).then(load) }, "Approve"),
+        el("button", { class: "btn no", onclick: () => post("/api/approvals/" + a.id, { approve: false }).then(load) }, "Deny"),
+        el("span", { class: "dim" }, "Denied automatically at " + new Date(a.expiresAt).toLocaleTimeString()))));
+  }
+
+  const calls = $("calls"); calls.replaceChildren();
+  if (!s.recent.length) calls.append(el("div", { class: "empty" }, "No calls yet. Point your agent at Sallyport."));
+  else {
+    const t = el("table", {}, el("thead", {}, el("tr", {}, ...["#", "Tool", "Result", "Why"].map((h) => el("th", {}, h)))));
+    const body = el("tbody");
+    for (const e of s.recent.slice(0, 40)) {
+      const why = e.reasons.map((r) => r.detail).join(" ") || (e.findings ? "Result contained: " + e.findings.join("; ") : "");
+      body.append(el("tr", {}, el("td", { class: "mono" }, e.seq), el("td", { class: "mono" }, e.server + "__" + e.tool),
+        el("td", {}, chip(e.decision === "approve" ? "approval: " + e.outcome : e.outcome === "denied" ? "blocked" : e.outcome, e.outcome === "denied" ? "deny" : e.decision === "approve" ? "approve" : "allow")),
+        el("td", { class: "dim" }, why)));
+    }
+    t.append(body); calls.append(t);
+  }
+
+  const tools = $("tools"); tools.replaceChildren();
+  const t2 = el("table", {}, el("thead", {}, el("tr", {}, ...["Tool", "Labels", "State", ""].map((h) => el("th", {}, h)))));
+  const b2 = el("tbody");
+  for (const t of s.tools) {
+    const label = { ok: "pinned", new: "pinned (first seen)", drift: "changed: blocked", unreviewed: "needs review: blocked", flagged: "suspicious text: blocked" }[t.state] || t.state;
+    const cell = el("td", {}, chip(label, t.state));
+    if (t.pending) cell.append(el("pre", {}, "Before: " + t.description + "\n\nNow: " + t.pending.description));
+    else if (t.state === "flagged") cell.append(el("pre", {}, t.findings.map((f) => f.id + ": " + f.excerpt).join("\n")));
+    b2.append(el("tr", {}, el("td", { class: "mono" }, t.name), el("td", {}, ...t.labels.map((l) => chip(l))),
+      cell, el("td", {}, t.visible ? "" : el("button", { class: "btn ghost", onclick: () => post("/api/pins/accept", { tool: t.name }).then(load) }, "Trust this version"))));
+  }
+  t2.append(b2); tools.append(t2);
+}
+async function load() {
+  try {
+    const r = await fetch("/api/state", { cache: "no-store" });
+    if (r.status === 401) { document.body.textContent = "Session expired. Open the link printed by Sallyport again."; return; }
+    render(await r.json());
+  } catch { /* gate stopped */ }
+}
+load(); setInterval(load, 1500);
+</script>
+</body>
+</html>

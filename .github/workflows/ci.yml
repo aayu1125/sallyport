@@ -1,0 +1,19 @@
+name: CI
+on:
+  push: { branches: [main] }
+  pull_request:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix: { node: [20, 22] }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "${{ matrix.node }}", cache: npm }
+      - run: npm ci
+      - run: npm test
+      - name: Attack demo must still block the leak
+        run: node scripts/demo.mjs | tee demo.txt && grep -q "BLOCKED" demo.txt && grep -q "BROKEN at entry" demo.txt
+      - run: node scripts/bench.mjs
+        env: { CALLS: "3000" }
